@@ -6,7 +6,7 @@ All your file tools in one place — a clean, warm website built with Next.js 14
 
 | Tool | Route | What it does |
 | --- | --- | --- |
-| Word to PDF | `/tools/word-to-pdf` | Upload a `.docx`, download a PDF that keeps headings, tables, bold text, code blocks and diagrams (renders the document as HTML, then photographs it into A4 pages with html2canvas + jsPDF) |
+| Word to PDF | `/tools/word-to-pdf` | Upload a `.docx` — it renders with its real colours, fonts, tables and layout (docx-preview), then either download an image PDF (html2canvas + jsPDF) or Print / Save as PDF for a vector, selectable-text PDF |
 | PDF to Word | `/tools/pdf-to-word` | Extract text from a PDF, line by line, and download an editable `.docx` (pdfjs-dist + docx) |
 | Excel to PDF | `/tools/excel-to-pdf` | Convert `.xlsx` / `.xls` / `.csv` into a PDF table (SheetJS + jspdf-autotable) |
 | Image to Text (OCR) | `/tools/image-to-text` | Upload an image, extract English text with Tesseract.js, copy or download `.txt` |
@@ -33,7 +33,7 @@ Push this folder to GitHub, then import the repository in Vercel. No environment
 
 ## Known limitations
 
-- **Word to PDF:** the new HTML-render method keeps headings, tables, code blocks and ASCII diagrams looking like the original, but it is still a picture of the document — text in the PDF is not selectable, and exact Word fonts, page breaks and images may differ slightly. Pixel-perfect, selectable-text conversion would need a paid API such as CloudConvert.
+- **Word to PDF:** renders the document with its real colours/fonts/layout via docx-preview. “Download PDF” is a picture of the pages (text not selectable); “Print / Save as PDF” uses the browser and gives a vector, selectable-text PDF with the exact colours. Exact Word fonts depend on the fonts installed on the machine, and page-break positions can differ slightly from Word. A guaranteed pixel-perfect, selectable conversion would need a paid API such as CloudConvert or a LibreOffice server.
 - **PDF to Word / PDF to Text:** only works on PDFs that contain real text. Scanned-image PDFs have no text to extract — use Image to Text for those.
 - **Image to Text (OCR):** English only, works best on clear printed text.
 - **Excel to PDF:** only the first sheet is converted.

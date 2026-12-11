@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { jsPDF } from "jspdf";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, Printer } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
 import Dropzone from "@/components/Dropzone";
 import { downloadBlob, baseName } from "@/lib/helpers";
@@ -10,61 +10,129 @@ import { downloadBlob, baseName } from "@/lib/helpers";
 /**
  * Word to PDF — faithful version.
  *
- * The old version pulled plain text out of the Word file and re-typed it
- * with jsPDF, which threw away tables, bold, code layout and line breaks
- * (a UML diagram or Java code block collapsed into one long line).
+ * The old versions used mammoth, which strips ALL Word styling — run
+ * colours, table shading, fonts, borders, underlines. It then invented
+ * its own black-on-white / warm-beige look, so a navy header became
+ * black text on white and code/UML tables lost their shape.
  *
- * This version renders the document as HTML first (mammoth keeps the
- * tables, headings, bold and line breaks), styles that HTML like a real
- * A4 page, then photographs it into a PDF with html2canvas + jsPDF,
- * slicing it into proper A4 pages. The plain-text method is kept only
- * as a last-resort fallback if the render fails.
+ * This version uses docx-preview (docxjs): it parses document.xml +
+ * styles.xml and renders the document with its REAL colours, fonts,
+ * shading, borders, tables and page size (e.g. this test file is US
+ * Letter, 612 x 792 pt, margins 54pt / 57.6pt — exactly what Word uses).
+ * No GK colours are applied inside the document preview at all.
+ *
+ * Two ways to get the PDF, both from the same faithful render:
+ *  1. "Download PDF" — html2canvas photographs the rendered pages
+ *     into a PDF. Looks exactly right, but it is an image PDF
+ *     (text is not selectable).
+ *  2. "Print / Save as PDF" — window.print() with print CSS that hides
+ *     the GK header/buttons and shows only the document at its real
+ *     page size. The browser's "Save as PDF" then makes a VECTOR,
+ *     selectable-text PDF with the exact colours. This is the best
+ *     route for "exactly the same".
+ *
+ * mammoth plain-text is kept ONLY as a last-resort fallback if
+ * docx-preview fails to render a file.
  */
 export default function WordToPdfPage() {
   const [file, setFile] = useState<File | null>(null);
-  const [html, setHtml] = useState("");
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [done, setDone] = useState(false);
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [error, setError] = useState("");
   const previewRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<{ buffer: ArrayBuffer; name: string } | null>(null);
-  const runRef = useRef(0);
 
-  // When the HTML preview has rendered, photograph it into a PDF.
-  useEffect(() => {
-    if (!html || !pendingRef.current) return;
-    const runId = ++runRef.current;
-    const pending = pendingRef.current;
-    const timer = setTimeout(async () => {
+  async function convert(f: File) {
+    setError("");
+    setDone(false);
+    setReady(false);
+    setFallbackUsed(false);
+    setBusy(true);
+    try {
+      const arrayBuffer = await f.arrayBuffer();
+      const container = previewRef.current;
+      if (!container) throw new Error("Preview is not ready.");
+      container.innerHTML = "";
+      const { renderAsync } = await import("docx-preview");
+      await renderAsync(arrayBuffer, container, undefined, {
+        className: "docx",
+        inWrapper: true,
+        hideWrapperOnPrint: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        breakPages: true,
+        renderHeaders: true,
+        renderFooters: true,
+      });
+      pendingRef.current = { buffer: arrayBuffer, name: f.name };
+      setFile(f);
+      setReady(true);
+    } catch (e) {
+      console.error(e);
+      // Last resort: simple text version, and say so honestly.
       try {
-        const el = previewRef.current;
-        if (!el || runId !== runRef.current) return;
+        const arrayBuffer = await f.arrayBuffer();
+        await convertPlainText(arrayBuffer, f.name);
+        pendingRef.current = null;
+        setFallbackUsed(true);
+        setFile(f);
+        setDone(true);
+      } catch (fallbackError) {
+        console.error(fallbackError);
+        setError("Sorry, this Word file could not be converted. Please try a normal .docx file.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
-        // Mark code/UML tables: mammoth puts code blocks and ASCII
-        // diagrams in a single-cell table with lots of <br> lines.
-        // Give those a monospace, whitespace-preserving style so the
-        // indentation and line-by-line shape survive.
-        el.querySelectorAll("table").forEach((table) => {
-          const cells = table.querySelectorAll("td");
-          const brs = table.querySelectorAll("br").length;
-          if (cells.length === 1 && brs >= 5) table.classList.add("gk-code-table");
-        });
+  /** Read the document's own page size (pt) from the first rendered section. */
+  function pageSizePt(): { width: number; height: number } {
+    const section = previewRef.current?.querySelector("section.docx") as HTMLElement | null;
+    const w = section ? parseFloat(section.style.width) : NaN;
+    const h = section ? parseFloat(section.style.minHeight) : NaN;
+    return {
+      width: Number.isFinite(w) && w > 0 ? w : 612,
+      height: Number.isFinite(h) && h > 0 ? h : 792,
+    };
+  }
 
-        const html2canvas = (await import("html2canvas")).default;
-        const canvas = await html2canvas(el, {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: "#ffffff",
-          logging: false,
-        });
-
-        const pdf = new jsPDF({ unit: "pt", format: "a4" });
-        const pageWidth = pdf.internal.pageSize.getWidth(); // 595.28
-        const pageHeight = pdf.internal.pageSize.getHeight(); // 841.89
+  /** Option 1: photograph the faithful render into an image PDF. */
+  async function downloadPdf() {
+    const container = previewRef.current;
+    const pending = pendingRef.current;
+    if (!container || !pending) return;
+    setError("");
+    setDownloading(true);
+    try {
+      const sections = Array.from(container.querySelectorAll("section.docx")) as HTMLElement[];
+      if (sections.length === 0) throw new Error("Nothing rendered to download.");
+      const { width: pageWidth, height: pageHeight } = pageSizePt();
+      const html2canvas = (await import("html2canvas")).default;
+      const pdf = new jsPDF({ unit: "pt", format: [pageWidth, pageHeight] });
+      let firstPage = true;
+      for (const section of sections) {
+        // The library's page shadow must not be photographed into the PDF.
+        const prevShadow = section.style.boxShadow;
+        section.style.boxShadow = "none";
+        let canvas: HTMLCanvasElement;
+        try {
+          canvas = await html2canvas(section, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+          });
+        } finally {
+          section.style.boxShadow = prevShadow;
+        }
+        // A section can be taller than one page (docx-preview only splits
+        // at explicit page breaks), so slice it into page-sized pieces.
         const pageHeightPx = Math.floor((canvas.width * pageHeight) / pageWidth);
         let rendered = 0;
-        let page = 0;
         while (rendered < canvas.height) {
           const sliceHeight = Math.min(pageHeightPx, canvas.height - rendered);
           const slice = document.createElement("canvas");
@@ -76,35 +144,27 @@ export default function WordToPdfPage() {
           ctx.fillRect(0, 0, slice.width, slice.height);
           ctx.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
           const imgHeight = (sliceHeight * pageWidth) / canvas.width;
-          if (page > 0) pdf.addPage();
+          if (!firstPage) pdf.addPage([pageWidth, pageHeight]);
+          firstPage = false;
           pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pageWidth, imgHeight);
           rendered += sliceHeight;
-          page++;
         }
-
-        downloadBlob(pdf.output("blob"), `${baseName(pending.name)}.pdf`);
-        pendingRef.current = null;
-        setDone(true);
-      } catch (e) {
-        console.error(e);
-        // Last resort: simple text version, and say so honestly.
-        try {
-          await convertPlainText(pending.buffer, pending.name);
-          pendingRef.current = null;
-          setFallbackUsed(true);
-          setDone(true);
-        } catch (fallbackError) {
-          console.error(fallbackError);
-          pendingRef.current = null;
-          setError("Sorry, this Word file could not be converted. Please try a normal .docx file.");
-        }
-      } finally {
-        setBusy(false);
       }
-    }, 60);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html]);
+      downloadBlob(pdf.output("blob"), `${baseName(pending.name)}.pdf`);
+      setDone(true);
+    } catch (e) {
+      console.error(e);
+      setError("Sorry, the PDF could not be made from this render. Try “Print / Save as PDF” instead — it uses the browser and usually works.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  /** Option 2: browser print → Save as PDF (vector, selectable text). */
+  function printPdf() {
+    window.print();
+    setDone(true);
+  }
 
   async function convertPlainText(arrayBuffer: ArrayBuffer, name: string) {
     const mammoth = await import("mammoth");
@@ -151,41 +211,48 @@ export default function WordToPdfPage() {
     downloadBlob(pdf.output("blob"), `${baseName(name)}.pdf`);
   }
 
-  async function convert(f: File) {
-    setError("");
-    setDone(false);
-    setFallbackUsed(false);
-    setBusy(true);
-    try {
-      const mammoth = await import("mammoth");
-      const arrayBuffer = await f.arrayBuffer();
-      const { value: htmlText } = await mammoth.convertToHtml({ arrayBuffer });
-      if (!htmlText.trim()) throw new Error("No readable content found in this Word file.");
-      pendingRef.current = { buffer: arrayBuffer, name: f.name };
-      setHtml(htmlText);
-    } catch (e) {
-      console.error(e);
-      setBusy(false);
-      setError("Sorry, this Word file could not be converted. Please try a normal .docx file.");
-    }
-  }
-
   return (
     <ToolLayout
       title="Word to PDF"
-      description="Upload a .docx Word document and download it as a PDF that looks like your document — headings, tables, bold text, code blocks and diagrams keep their shape as much as possible."
+      description="Upload a .docx Word document. It renders with its real colours, fonts, tables and layout — exactly as in Word — and you can download it or print it as a PDF."
     >
       <Dropzone
         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         hint="Accepted: .docx Word documents"
         onFiles={(files) => {
-          setFile(files[0]);
           convert(files[0]);
         }}
       />
       {busy && (
         <p className="mt-6 flex items-center gap-2 text-orange-700 font-medium">
-          <Loader2 className="w-5 h-5 animate-spin" /> Converting your document…
+          <Loader2 className="w-5 h-5 animate-spin" /> Reading your document…
+        </p>
+      )}
+      {ready && (
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            onClick={downloadPdf}
+            disabled={downloading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 font-semibold text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
+          >
+            {downloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
+            {downloading ? "Making your PDF…" : "Download PDF"}
+          </button>
+          <button
+            type="button"
+            onClick={printPdf}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3 font-semibold text-stone-800 shadow-sm hover:border-orange-400 hover:text-orange-700"
+          >
+            <Printer className="w-5 h-5" /> Print / Save as PDF (best quality)
+          </button>
+        </div>
+      )}
+      {ready && (
+        <p className="mt-3 text-sm text-stone-600">
+          Best quality: use “Print / Save as PDF”, then in the print window choose “Save as PDF” and turn on
+          “Background graphics” — that PDF keeps the exact colours and its text stays selectable. “Download PDF”
+          looks the same but is a picture of the pages, so its text cannot be selected.
         </p>
       )}
       {done && file && (
@@ -201,14 +268,12 @@ export default function WordToPdfPage() {
       {error && (
         <p className="mt-6 rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3">{error}</p>
       )}
-      {html && (
-        <div className="mt-8">
-          <p className="text-sm font-semibold text-stone-700 mb-2">Preview — this is how your PDF will look:</p>
-          <div className="rounded-2xl border border-stone-200 bg-stone-100 p-3 sm:p-4 overflow-x-auto">
-            <div ref={previewRef} className="gk-doc" dangerouslySetInnerHTML={{ __html: html }} />
-          </div>
-        </div>
-      )}
+      <div className="mt-8">
+        {ready && <p className="text-sm font-semibold text-stone-700 mb-2">Preview — this is how your PDF will look:</p>}
+        {/* The rendered document lives here. id="gk-print-doc" is what the
+            print CSS shows (and the only thing it shows) when printing. */}
+        <div id="gk-print-doc" ref={previewRef} className="docx-preview-area" />
+      </div>
     </ToolLayout>
   );
 }
