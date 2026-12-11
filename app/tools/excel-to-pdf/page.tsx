@@ -40,8 +40,8 @@ export default function ExcelToPdfPage() {
         body,
         startY: 40,
         styles: { fontSize: 9, cellPadding: 5 },
-        headStyles: { fillColor: [79, 70, 229] },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
+        headStyles: { fillColor: [234, 88, 12] },
+        alternateRowStyles: { fillColor: [250, 247, 242] },
       });
       downloadBlob(pdf.output("blob"), `${baseName(f.name)}.pdf`);
       setDone(true);
@@ -64,7 +64,7 @@ export default function ExcelToPdfPage() {
         onFiles={(files) => convert(files[0])}
       />
       {busy && (
-        <p className="mt-6 flex items-center gap-2 text-indigo-700 font-medium">
+        <p className="mt-6 flex items-center gap-2 text-orange-700 font-medium">
           <Loader2 className="w-5 h-5 animate-spin" /> Converting your spreadsheet…
         </p>
       )}

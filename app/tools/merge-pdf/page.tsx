@@ -74,20 +74,20 @@ export default function MergePdfPage() {
           {files.map((f, i) => (
             <li
               key={`${f.name}-${i}`}
-              className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2"
+              className="flex items-center gap-2 bg-white border border-stone-200 rounded-xl px-3 py-2"
             >
-              <span className="w-6 h-6 shrink-0 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">
+              <span className="w-6 h-6 shrink-0 rounded-full bg-orange-100 text-orange-700 text-xs font-bold flex items-center justify-center">
                 {i + 1}
               </span>
               <span className="flex-1 min-w-0">
-                <span className="block truncate text-sm font-medium text-slate-800">{f.name}</span>
-                <span className="block text-xs text-slate-400">{formatSize(f.size)}</span>
+                <span className="block truncate text-sm font-medium text-stone-800">{f.name}</span>
+                <span className="block text-xs text-stone-400">{formatSize(f.size)}</span>
               </span>
               <button
                 onClick={() => move(i, -1)}
                 disabled={i === 0}
                 aria-label="Move up"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-30"
               >
                 <ArrowUp className="w-4 h-4" />
               </button>
@@ -95,7 +95,7 @@ export default function MergePdfPage() {
                 onClick={() => move(i, 1)}
                 disabled={i === files.length - 1}
                 aria-label="Move down"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-30"
               >
                 <ArrowDown className="w-4 h-4" />
               </button>
@@ -115,14 +115,14 @@ export default function MergePdfPage() {
         <button
           onClick={merge}
           disabled={busy}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-medium px-5 py-3 hover:bg-indigo-700 disabled:opacity-60"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-orange-600 text-white font-medium px-5 py-3 hover:bg-orange-700 disabled:opacity-60"
         >
           {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
           {busy ? "Merging…" : `Merge ${files.length} PDFs`}
         </button>
       )}
       {files.length === 1 && (
-        <p className="mt-4 text-sm text-slate-500">Add at least one more PDF to merge.</p>
+        <p className="mt-4 text-sm text-stone-500">Add at least one more PDF to merge.</p>
       )}
 
       {done && (

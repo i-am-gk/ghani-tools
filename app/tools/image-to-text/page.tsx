@@ -69,34 +69,34 @@ export default function ImageToTextPage() {
 
       {busy && (
         <div className="mt-6">
-          <p className="text-indigo-700 font-medium">{status || "Working…"}</p>
-          <div className="mt-2 h-3 rounded-full bg-slate-200 overflow-hidden">
-            <div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }} />
+          <p className="text-orange-700 font-medium">{status || "Working…"}</p>
+          <div className="mt-2 h-3 rounded-full bg-stone-200 overflow-hidden">
+            <div className="h-full bg-orange-600 transition-all" style={{ width: `${progress}%` }} />
           </div>
-          <p className="mt-1 text-sm text-slate-500">{progress}% complete</p>
+          <p className="mt-1 text-sm text-stone-500">{progress}% complete</p>
         </div>
       )}
 
       {text && (
         <div className="mt-6">
-          <label className="block text-sm font-semibold text-slate-700 mb-2">Extracted text</label>
+          <label className="block text-sm font-semibold text-stone-700 mb-2">Extracted text</label>
           <textarea
             readOnly
             value={text}
             rows={10}
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-orange-500"
           />
           <div className="mt-3 flex flex-wrap gap-3">
             <button
               onClick={copyText}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-medium px-4 py-2.5 hover:bg-indigo-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-600 text-white font-medium px-4 py-2.5 hover:bg-orange-700"
             >
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? "Copied!" : "Copy text"}
             </button>
             <button
               onClick={() => downloadText(text, `${file ? baseName(file.name) : "extracted-text"}.txt`)}
-              className="inline-flex items-center gap-2 rounded-xl bg-white border border-slate-300 font-medium px-4 py-2.5 hover:bg-slate-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-white border border-stone-300 font-medium px-4 py-2.5 hover:bg-stone-50"
             >
               <Download className="w-4 h-4" /> Download .txt
             </button>

@@ -6,7 +6,7 @@ import { Download, Loader2 } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
 import Dropzone from "@/components/Dropzone";
 import { downloadBlob, baseName } from "@/lib/helpers";
-import { extractPdfText } from "@/lib/pdf";
+import { extractPdfPages } from "@/lib/pdf";
 
 export default function PdfToWordPage() {
   const [busy, setBusy] = useState(false);
@@ -18,15 +18,19 @@ export default function PdfToWordPage() {
     setDone(false);
     setBusy(true);
     try {
-      const text = await extractPdfText(f);
-      if (!text.trim()) throw new Error("No text found — this PDF may be a scanned image. Try Image to Text instead.");
+      const pages = await extractPdfPages(f);
+      const allLines = pages.flat();
+      if (allLines.length === 0) throw new Error("No text found — this PDF may be a scanned image. Try Image to Text instead.");
 
-      const paragraphs = text.split(/\n+/).map(
-        (line) =>
-          new Paragraph({
-            children: [new TextRun(line.trim())],
-          })
-      );
+      // One paragraph per line, so code and tables keep their line shape;
+      // a blank paragraph between pages.
+      const paragraphs: Paragraph[] = [];
+      pages.forEach((lines, pageIndex) => {
+        if (pageIndex > 0) paragraphs.push(new Paragraph({ children: [] }));
+        lines.forEach((line) => {
+          paragraphs.push(new Paragraph({ children: [new TextRun(line)] }));
+        });
+      });
       const doc = new Document({ sections: [{ children: paragraphs }] });
       const blob = await Packer.toBlob(doc);
       downloadBlob(blob, `${baseName(f.name)}.docx`);
@@ -54,7 +58,7 @@ export default function PdfToWordPage() {
         onFiles={(files) => convert(files[0])}
       />
       {busy && (
-        <p className="mt-6 flex items-center gap-2 text-indigo-700 font-medium">
+        <p className="mt-6 flex items-center gap-2 text-orange-700 font-medium">
           <Loader2 className="w-5 h-5 animate-spin" /> Reading your PDF…
         </p>
       )}

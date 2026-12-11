@@ -80,10 +80,10 @@ export default function JpgToPdfPage() {
         onFiles={(list) => convert(list)}
       />
       {files.length > 0 && !busy && (
-        <p className="mt-3 text-sm text-slate-600">{files.length} image{files.length > 1 ? "s" : ""} selected.</p>
+        <p className="mt-3 text-sm text-stone-600">{files.length} image{files.length > 1 ? "s" : ""} selected.</p>
       )}
       {busy && (
-        <p className="mt-6 flex items-center gap-2 text-indigo-700 font-medium">
+        <p className="mt-6 flex items-center gap-2 text-orange-700 font-medium">
           <Loader2 className="w-5 h-5 animate-spin" /> Making your PDF…
         </p>
       )}
