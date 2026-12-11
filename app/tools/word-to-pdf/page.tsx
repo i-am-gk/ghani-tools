@@ -6,6 +6,7 @@ import { Download, Loader2, Printer } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
 import Dropzone from "@/components/Dropzone";
 import { downloadBlob, baseName } from "@/lib/helpers";
+import { fixRenderedDocx } from "@/lib/docx-preview-fix";
 
 /**
  * Word to PDF — faithful version.
@@ -30,6 +31,18 @@ import { downloadBlob, baseName } from "@/lib/helpers";
  *     page size. The browser's "Save as PDF" then makes a VECTOR,
  *     selectable-text PDF with the exact colours. This is the best
  *     route for "exactly the same".
+ *
+ * After rendering, fixRenderedDocx (lib/docx-preview-fix.ts) repairs
+ * three docx-preview behaviours that break exactness, all confirmed
+ * against the Java-notes test file on 11 Dec 2026:
+ *  - paragraph bottom borders (heading underlines) become real divider
+ *    divs, because html2canvas draws border-bottom through the text;
+ *  - body spans get the document's Normal-style font (Calibri) instead
+ *    of the theme's Cambria serif that docx-preview defaults them to;
+ *  - monospace code/UML spans get white-space: pre + non-breaking
+ *    spaces so ASCII diagrams cannot wrap or collapse out of alignment.
+ * The fixes run once, right after renderAsync, so the preview, the
+ * Download PDF and the Print path all use the same fixed DOM.
  *
  * mammoth plain-text is kept ONLY as a last-resort fallback if
  * docx-preview fails to render a file.
@@ -67,6 +80,14 @@ export default function WordToPdfPage() {
         renderHeaders: true,
         renderFooters: true,
       });
+      // Repair the three known docx-preview fidelity gaps (borders,
+      // body font, monospace wrapping) before showing or printing.
+      // A failure here must never break the conversion itself.
+      try {
+        await fixRenderedDocx(container, arrayBuffer);
+      } catch (fixError) {
+        console.warn("GK: document fix-up failed, using the raw render.", fixError);
+      }
       pendingRef.current = { buffer: arrayBuffer, name: f.name };
       setFile(f);
       setReady(true);
