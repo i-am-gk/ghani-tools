@@ -121,7 +121,19 @@ export default function WordToPdfPage() {
     };
   }
 
-  /** Option 1: photograph the faithful render into an image PDF. */
+  /**
+   * Option 1: photograph the faithful render into an image PDF.
+   *
+   * Heading divider lines (.gk-docx-divider, from lib/docx-preview-fix.ts)
+   * are drawn MANUALLY onto the canvas, not left for html2canvas:
+   * html2canvas lays the page out itself and places those 1.25pt divider
+   * divs at the wrong height — straight through the heading text, exactly
+   * like it did with the original paragraph bottom border. The real
+   * browser's geometry (getBoundingClientRect) is correct, so the divs are
+   * hidden before photographing and their lines are painted onto the canvas
+   * at their true positions afterwards. Preview and Print keep the divs:
+   * both use the real browser layout and show them correctly.
+   */
   async function downloadPdf() {
     const container = previewRef.current;
     const pending = pendingRef.current;
@@ -139,6 +151,24 @@ export default function WordToPdfPage() {
         // The library's page shadow must not be photographed into the PDF.
         const prevShadow = section.style.boxShadow;
         section.style.boxShadow = "none";
+        // Measure the heading dividers with the real browser layout, then
+        // hide them so html2canvas cannot draw them in the wrong place.
+        const sectionRect = section.getBoundingClientRect();
+        const dividers = Array.from(section.querySelectorAll(".gk-docx-divider")) as HTMLElement[];
+        const dividerLines = dividers.map((div) => {
+          const r = div.getBoundingClientRect();
+          return {
+            x: r.left - sectionRect.left,
+            y: r.top - sectionRect.top,
+            w: r.width,
+            h: r.height,
+            color: window.getComputedStyle(div).backgroundColor || "#1B365D",
+            prevDisplay: div.style.display,
+          };
+        });
+        dividers.forEach((div) => {
+          div.style.display = "none";
+        });
         let canvas: HTMLCanvasElement;
         try {
           canvas = await html2canvas(section, {
@@ -149,6 +179,20 @@ export default function WordToPdfPage() {
           });
         } finally {
           section.style.boxShadow = prevShadow;
+          dividers.forEach((div, i) => {
+            div.style.display = dividerLines[i].prevDisplay;
+          });
+        }
+        // Paint each divider line onto the canvas at its true position.
+        if (dividerLines.length > 0) {
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            const scale = canvas.width / sectionRect.width;
+            for (const line of dividerLines) {
+              ctx.fillStyle = line.color;
+              ctx.fillRect(line.x * scale, line.y * scale, line.w * scale, Math.max(line.h * scale, 1));
+            }
+          }
         }
         // A section can be taller than one page (docx-preview only splits
         // at explicit page breaks), so slice it into page-sized pieces.
