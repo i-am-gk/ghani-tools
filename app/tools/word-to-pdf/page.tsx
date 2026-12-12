@@ -169,6 +169,18 @@ export default function WordToPdfPage() {
         dividers.forEach((div) => {
           div.style.display = "none";
         });
+        // Measure the document header (if any) and the page margins, so
+        // continuation pages can repeat the header like Word does instead
+        // of starting mid-sentence at the very top edge.
+        const headerEl = section.querySelector("header");
+        const headerText = headerEl ? (headerEl.textContent || "").trim() : "";
+        const headerBottomCss =
+          headerEl && headerText
+            ? headerEl.getBoundingClientRect().bottom - sectionRect.top
+            : 0;
+        const sectionStyle = window.getComputedStyle(section);
+        const topPaddingCss = parseFloat(sectionStyle.paddingTop) || 0;
+        const bottomPaddingCss = parseFloat(sectionStyle.paddingBottom) || 0;
         let canvas: HTMLCanvasElement;
         try {
           canvas = await html2canvas(section, {
@@ -195,24 +207,79 @@ export default function WordToPdfPage() {
           }
         }
         // A section can be taller than one page (docx-preview only splits
-        // at explicit page breaks), so slice it into page-sized pieces.
+        // at explicit page breaks), so slice it into pages. The cut must
+        // fall BETWEEN lines, never through them: slicing at the exact
+        // page height cuts text lines in half (the top half on one page,
+        // the bottom half on the next). Instead, search upward from the
+        // ideal page bottom for the row with the least ink — a gap between
+        // lines — and cut there, like Word's pagination. Continuation
+        // pages also repeat the document header and keep top/bottom
+        // margins, so text never starts or ends at the page edge.
         const pageHeightPx = Math.floor((canvas.width * pageHeight) / pageWidth);
+        const canvasScale = canvas.width / sectionRect.width;
+        const headerStripPx = Math.round(headerBottomCss * canvasScale);
+        const topReservePx =
+          headerStripPx > 0
+            ? headerStripPx + Math.round(6 * canvasScale)
+            : Math.round(topPaddingCss * canvasScale);
+        const bottomReservePx = Math.round(bottomPaddingCss * canvasScale);
+        const canvasCtx = canvas.getContext("2d");
+
+        // Find the best cut row at or above maxY: the row with the fewest
+        // dark pixels (a gap between text lines). Ties go to the lowest
+        // row, so the page stays as full as possible.
+        function findCutY(startY: number, maxY: number): number {
+          if (maxY >= canvas.height) return canvas.height;
+          const searchWindow = Math.floor(pageHeightPx * 0.12);
+          const searchTop = Math.max(startY + Math.floor(pageHeightPx * 0.5), maxY - searchWindow);
+          if (!canvasCtx || searchTop >= maxY) return maxY;
+          const band = canvasCtx.getImageData(0, searchTop, canvas.width, maxY - searchTop);
+          const data = band.data;
+          const rowStride = canvas.width * 4;
+          let bestY = maxY;
+          let bestInk = Infinity;
+          for (let row = 0; row < maxY - searchTop; row++) {
+            let ink = 0;
+            const rowStart = row * rowStride;
+            for (let x = 0; x < canvas.width; x += 3) {
+              const i = rowStart + x * 4;
+              // Dark pixel? (text/borders are dark; page and code-table
+              // backgrounds are near-white and do not count)
+              if (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114 < 180) ink++;
+            }
+            if (ink <= bestInk) {
+              bestInk = ink;
+              bestY = searchTop + row;
+            }
+          }
+          return bestY;
+        }
+
         let rendered = 0;
+        let firstSliceOfSection = true;
         while (rendered < canvas.height) {
-          const sliceHeight = Math.min(pageHeightPx, canvas.height - rendered);
-          const slice = document.createElement("canvas");
-          slice.width = canvas.width;
-          slice.height = sliceHeight;
-          const ctx = slice.getContext("2d");
+          const reserveTop = firstSliceOfSection ? 0 : topReservePx;
+          const usableHeight = pageHeightPx - reserveTop - bottomReservePx;
+          const cutY = findCutY(rendered, rendered + usableHeight);
+          const sliceHeight = cutY - rendered;
+          if (sliceHeight <= 0) break;
+          const pageCanvas = document.createElement("canvas");
+          pageCanvas.width = canvas.width;
+          pageCanvas.height = pageHeightPx;
+          const ctx = pageCanvas.getContext("2d");
           if (!ctx) throw new Error("Could not draw the page image.");
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, slice.width, slice.height);
-          ctx.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
-          const imgHeight = (sliceHeight * pageWidth) / canvas.width;
+          ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+          if (!firstSliceOfSection && headerStripPx > 0) {
+            // Repeat the document header at the top, like Word.
+            ctx.drawImage(canvas, 0, 0, canvas.width, headerStripPx, 0, 0, canvas.width, headerStripPx);
+          }
+          ctx.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, reserveTop, canvas.width, sliceHeight);
           if (!firstPage) pdf.addPage([pageWidth, pageHeight]);
           firstPage = false;
-          pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pageWidth, imgHeight);
-          rendered += sliceHeight;
+          pdf.addImage(pageCanvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pageWidth, pageHeight);
+          rendered = cutY;
+          firstSliceOfSection = false;
         }
       }
       downloadBlob(pdf.output("blob"), `${baseName(pending.name)}.pdf`);
