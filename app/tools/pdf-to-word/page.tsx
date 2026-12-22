@@ -1,46 +1,74 @@
 "use client";
 
 import { useState } from "react";
-import { Document, Packer, Paragraph, TextRun } from "docx";
+import { Document, Packer, PageBreak, Paragraph, TextRun } from "docx";
 import { Download, Loader2 } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
 import Dropzone from "@/components/Dropzone";
 import { downloadBlob, baseName } from "@/lib/helpers";
-import { extractPdfPages } from "@/lib/pdf";
+import { extractPdfStructuredPages } from "@/lib/pdf";
 
 export default function PdfToWordPage() {
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<{ name: string; pages: number; lines: number; blob: Blob } | null>(null);
   const [error, setError] = useState("");
 
   async function convert(f: File) {
     setError("");
-    setDone(false);
+    setDone(null);
     setBusy(true);
     try {
-      const pages = await extractPdfPages(f);
-      const allLines = pages.flat();
-      if (allLines.length === 0) throw new Error("No text found — this PDF may be a scanned image. Try Image to Text instead.");
+      const pages = await extractPdfStructuredPages(f);
+      const totalLines = pages.reduce((sum, lines) => sum + lines.length, 0);
+      if (totalLines === 0) {
+        throw new Error("No text found — this PDF may be a scanned image. Try Image to Text instead.");
+      }
 
-      // One paragraph per line, so code and tables keep their line shape;
-      // a blank paragraph between pages.
       const paragraphs: Paragraph[] = [];
       pages.forEach((lines, pageIndex) => {
-        if (pageIndex > 0) paragraphs.push(new Paragraph({ children: [] }));
+        if (pageIndex > 0 && paragraphs.length > 0) {
+          paragraphs.push(new Paragraph({ children: [new PageBreak()] }));
+        }
         lines.forEach((line) => {
-          paragraphs.push(new Paragraph({ children: [new TextRun(line)] }));
+          const isMonoLine = line.runs.length > 0 && line.runs.every((r) => r.mono || !r.text.trim());
+          const runs = line.runs.map((r, idx) => {
+            // When non-mono paragraphs use Word indent, strip synthetic leading pad spaces.
+            const text = !isMonoLine && idx === 0 && line.indentPt > 10 ? r.text.replace(/^\s+/, "") : r.text;
+            return new TextRun({
+              text,
+              bold: r.bold,
+              italics: r.italic,
+              font: r.mono ? "Consolas" : undefined,
+              size: Math.round(Math.max(14, Math.min(r.fontSize * 2, 72))),
+            });
+          });
+
+          paragraphs.push(
+            new Paragraph({
+              spacing: {
+                before: line.spaceBefore ? 120 : 0,
+                after: 40,
+              },
+              indent: !isMonoLine && line.indentPt > 10
+                ? { left: Math.min(Math.round(line.indentPt * 20), 4320) }
+                : undefined,
+              children: runs.length > 0 ? runs : [new TextRun(line.text)],
+            }),
+          );
         });
       });
+
       const doc = new Document({ sections: [{ children: paragraphs }] });
       const blob = await Packer.toBlob(doc);
-      downloadBlob(blob, `${baseName(f.name)}.docx`);
-      setDone(true);
+      const outName = `${baseName(f.name)}.docx`;
+      downloadBlob(blob, outName);
+      setDone({ name: outName, pages: pages.length, lines: totalLines, blob });
     } catch (e) {
       console.error(e);
       setError(
         e instanceof Error && e.message.startsWith("No text")
           ? e.message
-          : "Sorry, this PDF could not be converted. Please try another PDF file."
+          : "Sorry, this PDF could not be converted. Please try another PDF file.",
       );
     } finally {
       setBusy(false);
@@ -50,11 +78,11 @@ export default function PdfToWordPage() {
   return (
     <ToolLayout
       title="PDF to Word"
-      description="Upload a PDF and download an editable .docx Word file with the text from it. Works on PDFs that contain real text (not scanned images)."
+      description="Upload a PDF and download an editable .docx Word file preserving lines, indentation, bold/italic styles, monospace code and page breaks."
     >
       <Dropzone
         accept=".pdf,application/pdf"
-        hint="Accepted: .pdf files"
+        hint="Accepted: .pdf files (with selectable text)"
         onFiles={(files) => convert(files[0])}
       />
       {busy && (
@@ -63,9 +91,20 @@ export default function PdfToWordPage() {
         </p>
       )}
       {done && (
-        <p className="mt-6 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3">
-          <Download className="w-5 h-5" /> Done! Your Word file has been downloaded.
-        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3">
+          <span className="flex items-center gap-2">
+            <Download className="w-5 h-5 shrink-0" />
+            Done! Converted {done.pages} page{done.pages > 1 ? "s" : ""} ({done.lines} lines) into{" "}
+            <strong>{done.name}</strong>.
+          </span>
+          <button
+            type="button"
+            onClick={() => downloadBlob(done.blob, done.name)}
+            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            Download again
+          </button>
+        </div>
       )}
       {error && (
         <p className="mt-6 rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3">{error}</p>

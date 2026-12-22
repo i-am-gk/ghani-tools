@@ -22,3 +22,29 @@ export function formatSize(bytes: number): string {
 export function baseName(filename: string): string {
   return filename.replace(/\.[^.]+$/, "");
 }
+
+/** Copy text using the Clipboard API with an execCommand fallback for non-HTTPS contexts. */
+export async function copyTextSafely(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to textarea fallback.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}

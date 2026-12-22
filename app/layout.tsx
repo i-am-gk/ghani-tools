@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col">
-        <header className="bg-[#fffdf8] border-b border-stone-200 sticky top-0 z-10">
+        <header className="gk-no-print bg-[#fffdf8] border-b border-stone-200 sticky top-0 z-10">
           <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2.5">
               <span className="w-10 h-10 rounded-2xl bg-[#ea580c] flex items-center justify-center text-white text-lg font-extrabold tracking-tight shadow-sm">
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <main className="flex-1">{children}</main>
 
-        <footer className="border-t border-stone-200 bg-[#fffdf8]">
+        <footer className="gk-no-print border-t border-stone-200 bg-[#fffdf8]">
           <div className="max-w-6xl mx-auto px-4 py-6 text-center text-sm text-stone-500">
             GK — made for everyday file work. Your files never leave your browser.
           </div>

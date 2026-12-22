@@ -16,7 +16,7 @@ const tools = [
   {
     slug: "word-to-pdf",
     name: "Word to PDF",
-    desc: "Turn a .docx Word document into a PDF that keeps its headings, tables and code layout.",
+    desc: "Convert a .docx Word document into a cleanly paginated, searchable PDF keeping colours, tables and code.",
     icon: FileText,
     tile: "bg-orange-100 text-orange-700",
     hover: "group-hover:text-orange-700 hover:border-orange-300",
@@ -25,7 +25,7 @@ const tools = [
   {
     slug: "pdf-to-word",
     name: "PDF to Word",
-    desc: "Extract text from a PDF and get an editable .docx file, line by line.",
+    desc: "Extract text from a PDF into an editable .docx file preserving lines, indentation and styles.",
     icon: FilePenLine,
     tile: "bg-amber-100 text-amber-700",
     hover: "group-hover:text-amber-700 hover:border-amber-300",
@@ -34,7 +34,7 @@ const tools = [
   {
     slug: "excel-to-pdf",
     name: "Excel to PDF",
-    desc: "Convert .xlsx, .xls or .csv spreadsheets into a PDF table.",
+    desc: "Convert all sheets of .xlsx, .xls or .csv spreadsheets into formatted PDF tables.",
     icon: FileSpreadsheet,
     tile: "bg-green-100 text-green-700",
     hover: "group-hover:text-green-700 hover:border-green-300",
@@ -61,7 +61,7 @@ const tools = [
   {
     slug: "jpg-to-pdf",
     name: "JPG to PDF",
-    desc: "Turn one or more JPG or PNG images into a single PDF.",
+    desc: "Turn JPG, PNG or WebP images into a single PDF — reorder pages and choose page size.",
     icon: FileImage,
     tile: "bg-sky-100 text-sky-700",
     hover: "group-hover:text-sky-700 hover:border-sky-300",
@@ -70,7 +70,7 @@ const tools = [
   {
     slug: "merge-pdf",
     name: "Merge PDF",
-    desc: "Combine two or more PDFs into one, in the order you choose.",
+    desc: "Combine two or more PDFs into one, with page counts and custom order.",
     icon: Files,
     tile: "bg-stone-200 text-stone-700",
     hover: "group-hover:text-stone-800 hover:border-stone-400",

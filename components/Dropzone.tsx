@@ -8,23 +8,53 @@ type Props = {
   accept: string;
   multiple?: boolean;
   hint?: string;
+  showFiles?: boolean;
   onFiles: (files: File[]) => void;
 };
 
-export default function Dropzone({ accept, multiple, hint, onFiles }: Props) {
+function matchesAccept(file: File, accept: string): boolean {
+  const tokens = accept
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  const name = file.name.toLowerCase();
+  const type = (file.type || "").toLowerCase();
+  return tokens.some((token) => {
+    if (token.startsWith(".")) return name.endsWith(token);
+    if (token.endsWith("/*")) return type.startsWith(token.slice(0, -1));
+    return type === token;
+  });
+}
+
+export default function Dropzone({ accept, multiple, hint, showFiles = true, onFiles }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [picked, setPicked] = useState<File[]>([]);
+  const [rejectedNote, setRejectedNote] = useState("");
 
   function handleFiles(list: FileList | null) {
     if (!list || list.length === 0) return;
-    const files = Array.from(list);
-    setPicked(files);
-    onFiles(files);
+    const all = Array.from(list);
+    const accepted = all.filter((f) => matchesAccept(f, accept));
+    const rejected = all.length - accepted.length;
+    if (rejected > 0) {
+      setRejectedNote(
+        accepted.length === 0
+          ? `Unsupported file type. ${hint || `Accepted: ${accept}`}`
+          : `Skipped ${rejected} unsupported file${rejected > 1 ? "s" : ""}.`
+      );
+    } else {
+      setRejectedNote("");
+    }
+    if (accepted.length === 0) return;
+    const chosen = multiple ? accepted : [accepted[0]];
+    setPicked(chosen);
+    onFiles(chosen);
   }
 
   return (
-    <div>
+    <div className="gk-no-print">
       <div
         onClick={() => inputRef.current?.click()}
         onDragOver={(e) => {
@@ -54,13 +84,24 @@ export default function Dropzone({ accept, multiple, hint, onFiles }: Props) {
           accept={accept}
           multiple={multiple}
           className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = "";
+          }}
         />
       </div>
-      {picked.length > 0 && (
+      {rejectedNote && (
+        <p className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">
+          {rejectedNote}
+        </p>
+      )}
+      {showFiles && picked.length > 0 && (
         <ul className="mt-3 space-y-1">
-          {picked.map((f) => (
-            <li key={f.name} className="text-sm text-stone-600 bg-white border border-stone-200 rounded-lg px-3 py-2">
+          {picked.map((f, i) => (
+            <li
+              key={`${f.name}-${f.size}-${i}`}
+              className="text-sm text-stone-600 bg-white border border-stone-200 rounded-lg px-3 py-2"
+            >
               {f.name} <span className="text-stone-400">({formatSize(f.size)})</span>
             </li>
           ))}
