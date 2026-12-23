@@ -5,38 +5,18 @@ import { Copy, Download, Check } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
 import Dropzone from "@/components/Dropzone";
 import { copyTextSafely, downloadText, baseName } from "@/lib/helpers";
+import { extractTextFromImage, type OcrMode } from "@/lib/ocr";
 
-async function normalizeImageForOcr(file: File): Promise<{ blob: Blob; previewUrl: string }> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Could not decode image"));
-      el.src = objectUrl;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth || img.width;
-    canvas.height = img.naturalHeight || img.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return { blob: file, previewUrl: objectUrl };
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0);
-    const pngBlob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))), "image/png");
-    });
-    const previewUrl = URL.createObjectURL(pngBlob);
-    URL.revokeObjectURL(objectUrl);
-    return { blob: pngBlob, previewUrl };
-  } catch (e) {
-    URL.revokeObjectURL(objectUrl);
-    throw e;
-  }
-}
+const MODES: { id: OcrMode; label: string; hint: string }[] = [
+  { id: "auto", label: "Auto (Smart)", hint: "Detects documents vs. posters automatically" },
+  { id: "document", label: "Document / Screenshot", hint: "Fast single-pass for clean printed text" },
+  { id: "poster", label: "Poster / Graphic", hint: "Multi-pass scan with noise filtering for flyers & banners" },
+];
 
 export default function ImageToTextPage() {
   const [file, setFile] = useState<File | null>(null);
+  const [mode, setMode] = useState<OcrMode>("auto");
+  const [usedMode, setUsedMode] = useState<"document" | "poster" | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
@@ -52,46 +32,32 @@ export default function ImageToTextPage() {
     };
   }, [previewUrl]);
 
-  async function runOcr(f: File) {
+  async function runOcr(f: File, activeMode: OcrMode = mode) {
     const jobId = ++jobRef.current;
     setFile(f);
     setError("");
     setText("");
+    setUsedMode(null);
     setCopied(false);
     setProgress(0);
     setStatus("Preparing image…");
     setBusy(true);
     try {
-      const { blob, previewUrl: nextPreview } = await normalizeImageForOcr(f);
+      const result = await extractTextFromImage(f, activeMode, (p) => {
+        if (jobRef.current !== jobId) return;
+        setProgress(p.progress);
+        setStatus(p.status);
+      });
       if (jobRef.current !== jobId) {
-        URL.revokeObjectURL(nextPreview);
+        URL.revokeObjectURL(result.previewUrl);
         return;
       }
       setPreviewUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
-        return nextPreview;
+        return result.previewUrl;
       });
-
-      const Tesseract = (await import("tesseract.js")).default;
-      const result = await Tesseract.recognize(blob, "eng", {
-        logger: (m) => {
-          if (jobRef.current !== jobId) return;
-          if (m.status === "recognizing text") {
-            setProgress(Math.round(m.progress * 100));
-            setStatus("Reading text from your image…");
-          } else if (m.status === "loading language traineddata") {
-            setStatus("Loading English OCR dictionary…");
-          } else {
-            setStatus("Loading OCR engine…");
-          }
-        },
-      });
-      if (jobRef.current !== jobId) return;
-      const extracted = result.data.text.trim();
-      if (!extracted) {
-        throw new Error("No text was found in this image. Try a clearer image with printed text.");
-      }
-      setText(extracted);
+      setText(result.text);
+      setUsedMode(result.usedMode);
       setProgress(100);
       setStatus("");
     } catch (e) {
@@ -104,6 +70,13 @@ export default function ImageToTextPage() {
       );
     } finally {
       if (jobRef.current === jobId) setBusy(false);
+    }
+  }
+
+  function switchMode(nextMode: OcrMode) {
+    setMode(nextMode);
+    if (file && !busy) {
+      runOcr(file, nextMode);
     }
   }
 
@@ -122,12 +95,32 @@ export default function ImageToTextPage() {
   return (
     <ToolLayout
       title="Image to Text (OCR)"
-      description="Upload a photo or screenshot (JPG, PNG, WebP, BMP) and extract the English text from it. Works best on clear, printed text."
+      description="Upload a photo, poster, or screenshot (JPG, PNG, WebP, BMP) and extract clean English text. Automatically enhances contrast and filters photo noise."
     >
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-stone-500 mr-1">Mode:</span>
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            disabled={busy}
+            title={m.hint}
+            onClick={() => switchMode(m.id)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              mode === m.id
+                ? "bg-orange-600 text-white shadow-sm"
+                : "bg-white border border-stone-300 text-stone-700 hover:border-orange-400 hover:text-orange-700"
+            } disabled:opacity-60`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
       <Dropzone
         accept="image/*,.jpg,.jpeg,.png,.webp,.bmp"
         hint="Accepted: .jpg, .jpeg, .png, .webp, .bmp images"
-        onFiles={(files) => runOcr(files[0])}
+        onFiles={(files) => runOcr(files[0], mode)}
       />
 
       {previewUrl && (
@@ -157,13 +150,14 @@ export default function ImageToTextPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <label className="text-sm font-semibold text-stone-700">Extracted text</label>
             <span className="text-xs text-stone-500">
+              {usedMode === "poster" ? "Multi-pass poster mode · " : usedMode === "document" ? "Document mode · " : ""}
               {wordCount} words · {text.length} chars
             </span>
           </div>
           <textarea
             readOnly
             value={text}
-            rows={10}
+            rows={12}
             className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-orange-500"
           />
           <div className="mt-3 flex flex-wrap gap-3">
