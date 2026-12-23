@@ -25,7 +25,7 @@ const tools = [
   {
     slug: "pdf-to-word",
     name: "PDF to Word",
-    desc: "Extract text from a PDF into an editable .docx file preserving lines, indentation and styles.",
+    desc: "Convert a PDF into an editable .docx file preserving colours, fonts, alignment, indentation and tables.",
     icon: FilePenLine,
     tile: "bg-amber-100 text-amber-700",
     hover: "group-hover:text-amber-700 hover:border-amber-300",
@@ -34,7 +34,7 @@ const tools = [
   {
     slug: "excel-to-pdf",
     name: "Excel to PDF",
-    desc: "Convert all sheets of .xlsx, .xls or .csv spreadsheets into formatted PDF tables.",
+    desc: "Convert .xlsx, .xls or .csv spreadsheets into PDF keeping real colours, merges, borders, charts and Fit-to-Page.",
     icon: FileSpreadsheet,
     tile: "bg-green-100 text-green-700",
     hover: "group-hover:text-green-700 hover:border-green-300",
@@ -43,7 +43,7 @@ const tools = [
   {
     slug: "image-to-text",
     name: "Image to Text (OCR)",
-    desc: "Upload a photo or screenshot and extract the text from it.",
+    desc: "Extract clean English text from documents, screenshots, and colourful posters with automatic noise filtering.",
     icon: ScanText,
     tile: "bg-teal-100 text-teal-700",
     hover: "group-hover:text-teal-700 hover:border-teal-300",
@@ -52,7 +52,7 @@ const tools = [
   {
     slug: "pdf-to-text",
     name: "PDF to Text",
-    desc: "Read all the text inside a PDF — copy it or save as .txt.",
+    desc: "Extract cleanly ordered text and table rows from a PDF — copy it or save as .txt.",
     icon: FileSearch,
     tile: "bg-rose-100 text-rose-700",
     hover: "group-hover:text-rose-700 hover:border-rose-300",
@@ -61,7 +61,7 @@ const tools = [
   {
     slug: "jpg-to-pdf",
     name: "JPG to PDF",
-    desc: "Turn JPG, PNG or WebP images into a single PDF — reorder pages and choose page size.",
+    desc: "Turn JPG, PNG or WebP images into a single PDF — preview thumbnails, reorder pages, and choose size or margins.",
     icon: FileImage,
     tile: "bg-sky-100 text-sky-700",
     hover: "group-hover:text-sky-700 hover:border-sky-300",

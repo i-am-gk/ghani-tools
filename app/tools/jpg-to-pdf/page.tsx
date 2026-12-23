@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { jsPDF } from "jspdf";
 import { ArrowDown, ArrowUp, Download, Loader2, Trash2, X } from "lucide-react";
 import ToolLayout from "@/components/ToolLayout";
@@ -8,6 +8,13 @@ import Dropzone from "@/components/Dropzone";
 import { baseName, downloadBlob, formatSize } from "@/lib/helpers";
 
 type PagePreset = "a4" | "letter" | "fit";
+type MarginPreset = "small" | "none";
+
+type ImageEntry = {
+  id: string;
+  file: File;
+  thumbUrl: string;
+};
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -39,24 +46,38 @@ async function normalizeImageToJpeg(file: File): Promise<{ dataUrl: string; widt
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  return { dataUrl: canvas.toDataURL("image/jpeg", 0.92), width: w, height: h };
+  return { dataUrl: canvas.toDataURL("image/jpeg", 0.95), width: w, height: h };
 }
 
 export default function JpgToPdfPage() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [entries, setEntries] = useState<ImageEntry[]>([]);
   const [pagePreset, setPagePreset] = useState<PagePreset>("a4");
+  const [marginPreset, setMarginPreset] = useState<MarginPreset>("small");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ name: string; pages: number; blob: Blob } | null>(null);
   const [error, setError] = useState("");
+  const entriesRef = useRef<ImageEntry[]>([]);
+  entriesRef.current = entries;
+
+  useEffect(() => {
+    return () => {
+      entriesRef.current.forEach((e) => URL.revokeObjectURL(e.thumbUrl));
+    };
+  }, []);
 
   function addFiles(list: File[]) {
-    setFiles((prev) => [...prev, ...list]);
+    const next: ImageEntry[] = list.map((file, idx) => ({
+      id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+      file,
+      thumbUrl: URL.createObjectURL(file),
+    }));
+    setEntries((prev) => [...prev, ...next]);
     setDone(null);
     setError("");
   }
 
   function move(index: number, direction: -1 | 1) {
-    setFiles((prev) => {
+    setEntries((prev) => {
       const next = [...prev];
       const target = index + direction;
       if (target < 0 || target >= next.length) return prev;
@@ -66,34 +87,38 @@ export default function JpgToPdfPage() {
   }
 
   function remove(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setEntries((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.thumbUrl);
+      return prev.filter((_, i) => i !== index);
+    });
     setDone(null);
   }
 
   function clearAll() {
-    setFiles([]);
+    entries.forEach((e) => URL.revokeObjectURL(e.thumbUrl));
+    setEntries([]);
     setDone(null);
     setError("");
   }
 
   async function convert() {
-    if (files.length === 0) return;
+    if (entries.length === 0) return;
     setError("");
     setDone(null);
     setBusy(true);
     try {
       let pdf: jsPDF | null = null;
 
-      for (let i = 0; i < files.length; i++) {
-        const { dataUrl, width, height } = await normalizeImageToJpeg(files[i]);
+      for (let i = 0; i < entries.length; i++) {
+        const { dataUrl, width, height } = await normalizeImageToJpeg(entries[i].file);
         const isLandscape = width > height;
 
         let pageW: number;
         let pageH: number;
-        let margin = 24;
+        let margin = marginPreset === "none" ? 0 : 24;
 
         if (pagePreset === "fit") {
-          // Convert pixels at 96dpi -> points (0.75pt per px), capped cleanly if huge.
           pageW = Math.max(72, width * 0.75);
           pageH = Math.max(72, height * 0.75);
           margin = 0;
@@ -122,9 +147,9 @@ export default function JpgToPdfPage() {
 
       if (!pdf) throw new Error("No images to convert.");
       const blob = pdf.output("blob");
-      const outName = files.length === 1 ? `${baseName(files[0].name)}.pdf` : "images.pdf";
+      const outName = entries.length === 1 ? `${baseName(entries[0].file.name)}.pdf` : "images.pdf";
       downloadBlob(blob, outName);
-      setDone({ name: outName, pages: files.length, blob });
+      setDone({ name: outName, pages: entries.length, blob });
     } catch (e) {
       console.error(e);
       setError("Sorry, one or more images could not be converted. Please try JPG, PNG, WebP or BMP files.");
@@ -136,7 +161,7 @@ export default function JpgToPdfPage() {
   return (
     <ToolLayout
       title="JPG to PDF"
-      description="Upload one or more images (JPG, PNG, WebP, BMP). Reorder them, pick your page size, and combine them into one PDF."
+      description="Upload one or more images (JPG, PNG, WebP, BMP). Preview thumbnails, reorder pages, choose page size and margins, and combine them into one crisp PDF."
     >
       <Dropzone
         accept="image/*,.jpg,.jpeg,.png,.webp,.bmp"
@@ -146,11 +171,11 @@ export default function JpgToPdfPage() {
         onFiles={addFiles}
       />
 
-      {files.length > 0 && (
+      {entries.length > 0 && (
         <div className="mt-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium text-stone-700">
-              {files.length} image{files.length > 1 ? "s" : ""} ready
+              {entries.length} image{entries.length > 1 ? "s" : ""} ready
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm text-stone-600 flex items-center gap-2">
@@ -162,9 +187,22 @@ export default function JpgToPdfPage() {
                 >
                   <option value="a4">A4 (auto orientation)</option>
                   <option value="letter">US Letter (auto orientation)</option>
-                  <option value="fit">Fit page to each image</option>
+                  <option value="fit">Fit page to each image (no borders)</option>
                 </select>
               </label>
+              {pagePreset !== "fit" && (
+                <label className="text-sm text-stone-600 flex items-center gap-2">
+                  Margins:
+                  <select
+                    value={marginPreset}
+                    onChange={(e) => setMarginPreset(e.target.value as MarginPreset)}
+                    className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                  >
+                    <option value="small">Small</option>
+                    <option value="none">None (full bleed)</option>
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 onClick={clearAll}
@@ -176,17 +214,23 @@ export default function JpgToPdfPage() {
           </div>
 
           <ul className="space-y-2">
-            {files.map((f, i) => (
+            {entries.map((entry, i) => (
               <li
-                key={`${f.name}-${f.size}-${i}`}
-                className="flex items-center gap-2 bg-white border border-stone-200 rounded-xl px-3 py-2"
+                key={entry.id}
+                className="flex items-center gap-3 bg-white border border-stone-200 rounded-xl px-3 py-2"
               >
                 <span className="w-6 h-6 shrink-0 rounded-full bg-orange-100 text-orange-700 text-xs font-bold flex items-center justify-center">
                   {i + 1}
                 </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={entry.thumbUrl}
+                  alt={entry.file.name}
+                  className="w-10 h-10 shrink-0 rounded-lg object-cover border border-stone-200 bg-stone-50"
+                />
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate text-sm font-medium text-stone-800">{f.name}</span>
-                  <span className="block text-xs text-stone-400">{formatSize(f.size)}</span>
+                  <span className="block truncate text-sm font-medium text-stone-800">{entry.file.name}</span>
+                  <span className="block text-xs text-stone-400">{formatSize(entry.file.size)}</span>
                 </span>
                 <button
                   type="button"
@@ -200,7 +244,7 @@ export default function JpgToPdfPage() {
                 <button
                   type="button"
                   onClick={() => move(i, 1)}
-                  disabled={i === files.length - 1}
+                  disabled={i === entries.length - 1}
                   aria-label="Move down"
                   className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-30"
                 >
@@ -225,7 +269,7 @@ export default function JpgToPdfPage() {
             className="inline-flex items-center gap-2 rounded-xl bg-orange-600 text-white font-semibold px-5 py-3 hover:bg-orange-700 disabled:opacity-60"
           >
             {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
-            {busy ? "Making your PDF…" : `Create PDF (${files.length} page${files.length > 1 ? "s" : ""})`}
+            {busy ? "Making your PDF…" : `Create PDF (${entries.length} page${entries.length > 1 ? "s" : ""})`}
           </button>
         </div>
       )}

@@ -389,12 +389,12 @@ function findGraphicsTables(
   gItems.sort((a, b) => b.y2 - a.y2);
   const clusters: GInterval[] = [];
   for (const gi of gItems) {
-    const match = clusters.find(
-      (c) =>
-        gi.y2 >= c.y1 - 28 &&
-        gi.y1 <= c.y2 + 28 &&
-        Math.min(c.x2, gi.x2) - Math.max(c.x1, gi.x1) >= 20,
-    );
+    const match = clusters.find((c) => {
+      if (!(gi.y2 >= c.y1 - 28 && gi.y1 <= c.y2 + 28)) return false;
+      if (gi.x2 - gi.x1 < 5) return gi.x1 >= c.x1 - 6 && gi.x1 <= c.x2 + 6;
+      if (c.x2 - c.x1 < 5) return c.x1 >= gi.x1 - 6 && c.x1 <= gi.x2 + 6;
+      return Math.min(c.x2, gi.x2) - Math.max(c.x1, gi.x1) >= 20;
+    });
     if (match) {
       match.y1 = Math.min(match.y1, gi.y1);
       match.y2 = Math.max(match.y2, gi.y2);

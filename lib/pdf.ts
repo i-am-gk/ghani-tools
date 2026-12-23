@@ -641,17 +641,290 @@ export async function extractPdfStructuredPages(file: File): Promise<PdfLine[][]
   return richPages.map((p) => groupIntoStructuredLines(p.items));
 }
 
-/** Extract text as pages of lines: pages[i] is the list of lines on page i. */
-export async function extractPdfPages(file: File): Promise<string[][]> {
-  const structured = await extractPdfStructuredPages(file);
-  return structured.map((lines) => {
-    const out: string[] = [];
-    for (const line of lines) {
-      if (line.spaceBefore && out.length > 0) out.push("");
-      out.push(line.text);
+function mergePageRulesForText(rules: PdfRuleLine[]): PdfRuleLine[] {
+  const hRules = rules.filter((r) => r.dir === "H").sort((a, b) => b.y1 - a.y1 || a.x1 - b.x1);
+  const vRules = rules.filter((r) => r.dir === "V").sort((a, b) => a.x1 - b.x1 || a.y1 - b.y1);
+  const mergedH: PdfRuleLine[] = [];
+  for (const r of hRules) {
+    const prev = mergedH[mergedH.length - 1];
+    if (prev && Math.abs(prev.y1 - r.y1) <= 2.2 && r.x1 <= prev.x2 + 4) {
+      prev.x2 = Math.max(prev.x2, r.x2);
+    } else {
+      mergedH.push({ ...r });
     }
-    return out;
-  });
+  }
+  const mergedV: PdfRuleLine[] = [];
+  for (const r of vRules) {
+    const prev = mergedV[mergedV.length - 1];
+    if (prev && Math.abs(prev.x1 - r.x1) <= 2.2 && r.y1 <= prev.y2 + 4) {
+      prev.y2 = Math.max(prev.y2, r.y2);
+    } else {
+      mergedV.push({ ...r });
+    }
+  }
+  return [...mergedH, ...mergedV];
+}
+
+function clusterNums(vals: number[], tol: number): number[] {
+  if (vals.length === 0) return [];
+  const sorted = [...vals].sort((a, b) => a - b);
+  const groups: number[][] = [[sorted[0]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const g = groups[groups.length - 1];
+    if (sorted[i] - g[g.length - 1] <= tol) g.push(sorted[i]);
+    else groups.push([sorted[i]]);
+  }
+  return groups.map((g) => g.reduce((a, b) => a + b, 0) / g.length);
+}
+
+function joinRichItems(items: PdfRichItem[], preserveMonoGaps = false): string {
+  const sorted = [...items].sort((a, b) => a.x - b.x);
+  let out = "";
+  let prevEnd = sorted[0]?.x ?? 0;
+  let prevSpace = false;
+  for (let i = 0; i < sorted.length; i++) {
+    const it = sorted[i];
+    if (!it.str) continue;
+    if (i > 0) {
+      const gap = it.x - prevEnd;
+      const charSize = Math.max(6, Math.min(it.fontSize, sorted[i - 1].fontSize));
+      const startsSpace = /^\s/.test(it.str);
+      if (preserveMonoGaps && gap > charSize * 0.65) {
+        const n = Math.max(1, Math.min(Math.round(gap / (charSize * 0.52)), 12));
+        out += " ".repeat(n);
+      } else if (!prevSpace && !startsSpace && gap > charSize * 0.16) {
+        out += " ";
+      }
+    }
+    out += it.str;
+    prevEnd = Math.max(prevEnd, it.x + Math.max(it.width, 0));
+    prevSpace = /\s$/.test(it.str);
+  }
+  return out.trim();
+}
+
+function formatRichPageAsCleanLines(page: PdfRichPage): string[] {
+  const visible = page.items.filter((it) => it.str.trim() !== "");
+  if (visible.length === 0) return [];
+
+  // Bucket into visual lines
+  const sorted = [...visible].sort((a, b) => b.y - a.y || a.x - b.x);
+  type VLine = { idx: number; y: number; x: number; rightX: number; fontSize: number; items: PdfRichItem[]; isMono: boolean };
+  const buckets: { y: number; fontSize: number; items: PdfRichItem[] }[] = [];
+  for (const it of sorted) {
+    const tol = Math.max(2, Math.min(it.fontSize, 14) * 0.42);
+    const b = buckets.find((bk) => Math.abs(bk.y - it.y) <= Math.max(tol, bk.fontSize * 0.32));
+    if (b) b.items.push(it);
+    else buckets.push({ y: it.y, fontSize: it.fontSize, items: [it] });
+  }
+  buckets.sort((a, b) => b.y - a.y);
+
+  const lines: VLine[] = [];
+  for (const b of buckets) {
+    const items = [...b.items].sort((a, b2) => a.x - b2.x);
+    const rightX = items.reduce((m, it) => Math.max(m, it.x + Math.max(it.width, 0)), items[0].x);
+    const avgFs = items.reduce((s, it) => s + it.fontSize, 0) / items.length;
+    const isMono = items.every((it) => it.mono || !it.str.trim());
+    lines.push({ idx: lines.length, y: b.y, x: items[0].x, rightX, fontSize: avgFs, items, isMono });
+  }
+
+  const minPageX = lines.reduce((m, l) => Math.min(m, l.x), Infinity);
+  const maxPageX = lines.reduce((m, l) => Math.max(m, l.rightX), 0);
+  const contentW = Math.max(200, maxPageX - minPageX);
+
+  // Deduplicate inner paragraph-line rects (Word PDFs draw per-line shading rects inside cell rects).
+  const outerRects = [...page.rects]
+    .sort((a, b) => (b.x2 - b.x1) * (b.y2 - b.y1) - (a.x2 - a.x1) * (a.y2 - a.y1))
+    .reduce<PdfRectBox[]>((kept, r) => {
+      const inside = kept.some(
+        (k) => r.x1 >= k.x1 - 1.5 && r.x2 <= k.x2 + 1.5 && r.y1 >= k.y1 - 1.5 && r.y2 <= k.y2 + 1.5,
+      );
+      if (!inside) kept.push(r);
+      return kept;
+    }, []);
+
+  // Detect bordered/shaded multi-column tables so vertically centered cells never split wrapped sentences.
+  const rules = mergePageRulesForText(page.rules);
+  const hRules = rules.filter((r) => r.dir === "H" && r.x2 - r.x1 >= Math.min(120, contentW * 0.35));
+  const vRules = rules.filter((r) => r.dir === "V" && r.y2 - r.y1 >= 14);
+
+  type GInt = { y1: number; y2: number; x1: number; x2: number; hasV: boolean };
+  const gItems: GInt[] = [];
+  for (const h of hRules) gItems.push({ y1: h.y1 - 1, y2: h.y1 + 1, x1: h.x1, x2: h.x2, hasV: false });
+  for (const v of vRules) gItems.push({ y1: v.y1, y2: v.y2, x1: v.x1, x2: v.x2, hasV: true });
+  for (const r of outerRects) {
+    // Only include multi-column cell rects (not single full-width callout boxes) as table seeds
+    if (r.x2 - r.x1 >= 30 && r.x2 - r.x1 < contentW * 0.92 && r.y2 - r.y1 >= 9) {
+      gItems.push({ y1: r.y1, y2: r.y2, x1: r.x1, x2: r.x2, hasV: false });
+    }
+  }
+  gItems.sort((a, b) => b.y2 - a.y2);
+
+  // Use 6.5pt vertical tolerance for bordered grid tables (bridges 4pt cell padding borders
+  // without merging separate callout boxes 10+pt away), and 18pt for borderless shaded-row tables.
+  const clusters: GInt[] = [];
+  for (const gi of gItems) {
+    const match = clusters.find((c) => {
+      const bridge = c.hasV || gi.hasV ? 6.5 : 18;
+      const yTouch = gi.y2 >= c.y1 - bridge && gi.y1 <= c.y2 + bridge;
+      if (!yTouch) return false;
+      const giW = gi.x2 - gi.x1;
+      const cW = c.x2 - c.x1;
+      if (giW < 5) return gi.x1 >= c.x1 - 6 && gi.x1 <= c.x2 + 6;
+      if (cW < 5) return c.x1 >= gi.x1 - 6 && c.x1 <= gi.x2 + 6;
+      return Math.min(c.x2, gi.x2) - Math.max(c.x1, gi.x1) >= 20;
+    });
+    if (match) {
+      match.y1 = Math.min(match.y1, gi.y1);
+      match.y2 = Math.max(match.y2, gi.y2);
+      match.x1 = Math.min(match.x1, gi.x1);
+      match.x2 = Math.max(match.x2, gi.x2);
+      match.hasV = match.hasV || gi.hasV;
+    } else {
+      clusters.push({ ...gi });
+    }
+  }
+
+  type TextBlock = { topY: number; bottomY: number; fontSize: number; textLines: string[]; isTable: boolean };
+  const blocks: TextBlock[] = [];
+  const consumed = new Set<number>();
+
+  for (const cl of clusters) {
+    const clLines = lines.filter((l) => l.y >= cl.y1 - 4 && l.y <= cl.y2 + 4 && l.x >= cl.x1 - 12 && l.rightX <= cl.x2 + 12);
+    if (clLines.length < 2) continue;
+
+    const clRects = outerRects.filter((r) => r.y2 >= cl.y1 - 3 && r.y1 <= cl.y2 + 3 && r.x2 >= cl.x1 - 3 && r.x1 <= cl.x2 + 3);
+    const clVRules = vRules.filter((v) => v.y2 >= cl.y1 - 3 && v.y1 <= cl.y2 + 3 && v.x1 >= cl.x1 - 3 && v.x1 <= cl.x2 + 3);
+    const clHRules = hRules.filter((h) => h.y1 >= cl.y1 - 3 && h.y1 <= cl.y2 + 3 && h.x2 >= cl.x1 - 3 && h.x1 <= cl.x2 + 3);
+
+    const colRaw: number[] = [cl.x1, cl.x2];
+    for (const v of clVRules) colRaw.push(v.x1);
+    for (const r of clRects) {
+      if (r.x2 - r.x1 < (cl.x2 - cl.x1) * 0.92) colRaw.push(r.x1, r.x2);
+    }
+    const colEdges = clusterNums(colRaw, 6);
+    if (colEdges.length < 3) continue; // Needs >= 2 columns to be a multi-column table
+
+    // Row boundaries: prefer full-width horizontal grid borders when present (never inner line rects!).
+    const fullHRules = clHRules.filter((h) => h.x2 - h.x1 >= (cl.x2 - cl.x1) * 0.7);
+    const rowRaw: number[] = [cl.y1, cl.y2];
+    for (const h of fullHRules) rowRaw.push(h.y1);
+    // Only add rect Y-edges if horizontal rules didn't already separate all rows (e.g. borderless alternating-row tables).
+    if (fullHRules.length < 4) {
+      for (const r of clRects) rowRaw.push(r.y1, r.y2);
+    }
+    const rowEdges = clusterNums(rowRaw, 5.5).sort((a, b) => b - a);
+    if (rowEdges.length < 3) continue;
+
+    const numCols = colEdges.length - 1;
+    const rowTextLines: string[] = [];
+    const hitIds: number[] = [];
+
+    for (let r = 0; r < rowEdges.length - 1; r++) {
+      const topY = rowEdges[r];
+      const botY = rowEdges[r + 1];
+      if (topY - botY < 6) continue;
+      const rLines = clLines.filter((l) => l.y <= topY + 2 && l.y >= botY - 2);
+      if (rLines.length === 0) continue;
+
+      const cellTexts: string[] = Array.from({ length: numCols }, () => "");
+      for (const rl of rLines) {
+        hitIds.push(rl.idx);
+        const bucketsPerCol: PdfRichItem[][] = Array.from({ length: numCols }, () => []);
+        for (const it of rl.items) {
+          const px = it.x + Math.min(it.width * 0.25, 8);
+          let ci = numCols - 1;
+          for (let c = 0; c < numCols; c++) {
+            if (px < colEdges[c + 1] - 1) {
+              ci = c;
+              break;
+            }
+          }
+          bucketsPerCol[ci].push(it);
+        }
+        for (let c = 0; c < numCols; c++) {
+          if (bucketsPerCol[c].length === 0) continue;
+          const seg = joinRichItems(bucketsPerCol[c]);
+          if (!seg) continue;
+          if (!cellTexts[c]) cellTexts[c] = seg;
+          else if (cellTexts[c].endsWith("-")) cellTexts[c] += seg;
+          else cellTexts[c] += ` ${seg}`;
+        }
+      }
+      const nonEmpty = cellTexts.map((t) => t.trim()).filter(Boolean);
+      if (nonEmpty.length > 0) {
+        rowTextLines.push(nonEmpty.join("  |  "));
+      }
+    }
+
+    if (rowTextLines.length >= 2 && hitIds.length >= 2) {
+      hitIds.forEach((id) => consumed.add(id));
+      blocks.push({
+        topY: cl.y2,
+        bottomY: cl.y1,
+        fontSize: clLines[0].fontSize,
+        textLines: rowTextLines,
+        isTable: true,
+      });
+    }
+  }
+
+  // Remaining non-table lines: keep clean indentation for monospace & genuine nested indents,
+  // but strip artificial 20+ space padding from centered titles, headers, and footers.
+  for (const l of lines) {
+    if (consumed.has(l.idx)) continue;
+    const text = joinRichItems(l.items, l.isMono);
+    if (!text) continue;
+
+    const lineW = l.rightX - l.x;
+    const centerDiff = Math.abs((l.x + l.rightX) / 2 - page.widthPt / 2);
+    const isCentered = !l.isMono && lineW < contentW * 0.85 && centerDiff <= 14 && l.x > minPageX + 12;
+    const isRightAligned = !l.isMono && lineW < contentW * 0.7 && Math.abs(l.rightX - maxPageX) <= 10 && l.x > minPageX + 40;
+
+    let prefix = "";
+    if (!isCentered && !isRightAligned) {
+      const indentPt = Math.max(0, l.x - minPageX);
+      if (l.isMono && indentPt > 4) {
+        prefix = " ".repeat(Math.min(Math.round(indentPt / (l.fontSize * 0.52)), 16));
+      } else if (!l.isMono && indentPt >= 10 && indentPt <= 48) {
+        prefix = "  ";
+      }
+    }
+
+    blocks.push({
+      topY: l.y + l.fontSize * 0.8,
+      bottomY: l.y - l.fontSize * 0.2,
+      fontSize: l.fontSize,
+      textLines: [prefix + text],
+      isTable: false,
+    });
+  }
+
+  blocks.sort((a, b) => b.topY - a.topY);
+
+  const out: string[] = [];
+  let prevBlock: TextBlock | null = null;
+  for (const blk of blocks) {
+    if (prevBlock) {
+      const gap = prevBlock.bottomY - blk.topY;
+      const needsBlank =
+        blk.isTable ||
+        prevBlock.isTable ||
+        gap > Math.max(prevBlock.fontSize, blk.fontSize) * 0.85;
+      if (needsBlank && out.length > 0 && out[out.length - 1] !== "") {
+        out.push("");
+      }
+    }
+    out.push(...blk.textLines);
+    prevBlock = blk;
+  }
+  return out;
+}
+
+/** Extract text as pages of lines: pages[i] is the list of cleanly ordered lines on page i. */
+export async function extractPdfPages(file: File): Promise<string[][]> {
+  const richPages = await extractPdfRichPages(file);
+  return richPages.map((p) => formatRichPageAsCleanLines(p));
 }
 
 /** Extract all text from a PDF file, in the browser. Lines kept as lines, pages separated by a blank line. */

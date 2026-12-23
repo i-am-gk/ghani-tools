@@ -27,7 +27,7 @@ export default function MergePdfPage() {
     for (const f of list) {
       try {
         const bytes = await f.arrayBuffer();
-        const doc = await PDFDocument.load(bytes);
+        const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
         added.push({ file: f, pages: doc.getPageCount() });
       } catch (e) {
         const msg = e instanceof Error ? e.message : "";
@@ -76,7 +76,7 @@ export default function MergePdfPage() {
       const merged = await PDFDocument.create();
       for (const entry of entries) {
         const bytes = await entry.file.arrayBuffer();
-        const pdf = await PDFDocument.load(bytes);
+        const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
         const pages = await merged.copyPages(pdf, pdf.getPageIndices());
         pages.forEach((p) => merged.addPage(p));
       }
