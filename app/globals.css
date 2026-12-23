@@ -37,6 +37,32 @@ body {
   font-family: Consolas, "Courier New", Courier, monospace;
 }
 
+/* ---- Rendered Excel workbook (OOXML) ---- */
+.xlsx-preview-area {
+  overflow-x: auto;
+}
+.xlsx-preview-area:empty {
+  display: none;
+}
+.xlsx-preview-area .xlsx-wrapper {
+  background: #f5f5f4;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: 24px;
+  width: fit-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.xlsx-preview-area .xlsx-page {
+  background: #ffffff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+}
+.xlsx-preview-area .xlsx-page table {
+  border-collapse: collapse;
+}
+
 /* ---- Print / Save as PDF ---- */
 @page {
   size: auto;
@@ -65,24 +91,30 @@ body {
     width: 100% !important;
     overflow: visible !important;
   }
-  #gk-print-doc .docx-wrapper {
+  #gk-print-doc .docx-wrapper,
+  #gk-print-doc .xlsx-wrapper {
     background: #ffffff !important;
     padding: 0 !important;
+    gap: 0 !important;
     display: block !important;
   }
-  #gk-print-doc section.docx {
+  #gk-print-doc section.docx,
+  #gk-print-doc section.xlsx-page {
     box-shadow: none !important;
     margin: 0 auto !important;
     overflow: hidden !important;
     page-break-after: always;
     break-after: page;
   }
-  #gk-print-doc section.docx:last-child {
+  #gk-print-doc section.docx:last-child,
+  #gk-print-doc section.xlsx-page:last-child {
     page-break-after: auto;
     break-after: auto;
   }
   #gk-print-doc .docx,
-  #gk-print-doc .docx * {
+  #gk-print-doc .docx *,
+  #gk-print-doc .xlsx-page,
+  #gk-print-doc .xlsx-page * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
