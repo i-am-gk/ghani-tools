@@ -157,6 +157,58 @@ export async function renderPdfThumbnails(
   return thumbs;
 }
 
+function trimWhiteCanvasBorders(src: HTMLCanvasElement): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const ctx = src.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return src;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const isWhite = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return data[i] >= 248 && data[i + 1] >= 248 && data[i + 2] >= 248;
+  };
+
+  let top = 0;
+  let bottom = h - 1;
+  let left = 0;
+  let right = w - 1;
+
+  outerTop: for (; top < h; top++) {
+    for (let x = 0; x < w; x += 2) {
+      if (!isWhite(x, top)) break outerTop;
+    }
+  }
+  if (top >= h) return src; // Blank page — keep as-is
+
+  outerBottom: for (; bottom >= top; bottom--) {
+    for (let x = 0; x < w; x += 2) {
+      if (!isWhite(x, bottom)) break outerBottom;
+    }
+  }
+  outerLeft: for (; left < w; left++) {
+    for (let y = top; y <= bottom; y += 2) {
+      if (!isWhite(left, y)) break outerLeft;
+    }
+  }
+  outerRight: for (; right >= left; right--) {
+    for (let y = top; y <= bottom; y += 2) {
+      if (!isWhite(right, y)) break outerRight;
+    }
+  }
+
+  const cw = right - left + 1;
+  const ch = bottom - top + 1;
+  if (cw <= 10 || ch <= 10 || (cw >= w - 2 && ch >= h - 2)) return src;
+
+  const cropped = document.createElement("canvas");
+  cropped.width = cw;
+  cropped.height = ch;
+  const cCtx = cropped.getContext("2d");
+  if (!cCtx) return src;
+  cCtx.drawImage(src, left, top, cw, ch, 0, 0, cw, ch);
+  return cropped;
+}
+
 /** Render selected 1-based pages of a PDF into high-resolution JPG or PNG image blobs. */
 export async function renderPdfPagesToImages(
   arrayBuffer: ArrayBuffer,
@@ -165,6 +217,7 @@ export async function renderPdfPagesToImages(
     scale: number;
     format: "jpeg" | "png";
     jpegQuality?: number;
+    trimWhiteBorders?: boolean;
     onProgress?: (done: number, total: number) => void;
   },
 ): Promise<RenderedPdfImage[]> {
@@ -193,8 +246,10 @@ export async function renderPdfPagesToImages(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
+    const finalCanvas = options.trimWhiteBorders ? trimWhiteCanvasBorders(canvas) : canvas;
+
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
+      finalCanvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error(`Failed to export page ${pageNum}`))),
         mime,
         options.format === "jpeg" ? quality : undefined,
@@ -203,8 +258,8 @@ export async function renderPdfPagesToImages(
 
     results.push({
       pageNumber: pageNum,
-      width: canvas.width,
-      height: canvas.height,
+      width: finalCanvas.width,
+      height: finalCanvas.height,
       blob,
       url: URL.createObjectURL(blob),
     });

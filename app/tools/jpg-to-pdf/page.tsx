@@ -51,8 +51,8 @@ async function normalizeImageToJpeg(file: File): Promise<{ dataUrl: string; widt
 
 export default function JpgToPdfPage() {
   const [entries, setEntries] = useState<ImageEntry[]>([]);
-  const [pagePreset, setPagePreset] = useState<PagePreset>("a4");
-  const [marginPreset, setMarginPreset] = useState<MarginPreset>("small");
+  const [pagePreset, setPagePreset] = useState<PagePreset>("fit");
+  const [marginPreset, setMarginPreset] = useState<MarginPreset>("none");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ name: string; pages: number; blob: Blob } | null>(null);
   const [error, setError] = useState("");
@@ -185,9 +185,9 @@ export default function JpgToPdfPage() {
                   onChange={(e) => setPagePreset(e.target.value as PagePreset)}
                   className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                 >
+                  <option value="fit">Fit page to each image (no borders)</option>
                   <option value="a4">A4 (auto orientation)</option>
                   <option value="letter">US Letter (auto orientation)</option>
-                  <option value="fit">Fit page to each image (no borders)</option>
                 </select>
               </label>
               {pagePreset !== "fit" && (

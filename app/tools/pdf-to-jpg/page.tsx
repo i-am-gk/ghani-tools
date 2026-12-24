@@ -22,6 +22,7 @@ export default function PdfToJpgPage() {
   const [format, setFormat] = useState<ImageFormat>("jpeg");
   const [scale, setScale] = useState<ScalePreset>(2);
   const [pageScope, setPageScope] = useState<"all" | "custom">("all");
+  const [trimBorders, setTrimBorders] = useState(false);
   const [rangeText, setRangeText] = useState("");
   const [images, setImages] = useState<RenderedPdfImage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -56,7 +57,7 @@ export default function PdfToJpgPage() {
       setTotalPages(count);
       setRangeText(count === 1 ? "1" : `1-${count}`);
       // Immediately render pages with default settings for a smooth one-step feel
-      await convertPages(ab, count, "jpeg", 2, "all", `1-${count}`);
+      await convertPages(ab, count, format, scale, "all", `1-${count}`, trimBorders);
     } catch (e) {
       console.error(e);
       setFile(null);
@@ -73,6 +74,7 @@ export default function PdfToJpgPage() {
     resScale: ScalePreset,
     scope: "all" | "custom",
     customRange: string,
+    trim: boolean,
   ) {
     setError("");
     clearImages();
@@ -97,6 +99,7 @@ export default function PdfToJpgPage() {
         scale: resScale,
         format: imgFmt,
         jpegQuality: 0.92,
+        trimWhiteBorders: trim,
         onProgress: (d, t) => setProgressText(`Rendering page ${d} of ${t}…`),
       });
       setImages(rendered);
@@ -185,7 +188,7 @@ export default function PdfToJpgPage() {
                   onChange={(e) => {
                     const next = e.target.value as ImageFormat;
                     setFormat(next);
-                    convertPages(buffer, totalPages, next, scale, pageScope, rangeText);
+                    convertPages(buffer, totalPages, next, scale, pageScope, rangeText, trimBorders);
                   }}
                   className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                 >
@@ -202,7 +205,7 @@ export default function PdfToJpgPage() {
                   onChange={(e) => {
                     const next = Number(e.target.value) as ScalePreset;
                     setScale(next);
-                    convertPages(buffer, totalPages, format, next, pageScope, rangeText);
+                    convertPages(buffer, totalPages, format, next, pageScope, rangeText, trimBorders);
                   }}
                   className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                 >
@@ -221,7 +224,7 @@ export default function PdfToJpgPage() {
                     const next = e.target.value as "all" | "custom";
                     setPageScope(next);
                     if (next === "all") {
-                      convertPages(buffer, totalPages, format, scale, "all", rangeText);
+                      convertPages(buffer, totalPages, format, scale, "all", rangeText, trimBorders);
                     }
                   }}
                   className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
@@ -229,6 +232,21 @@ export default function PdfToJpgPage() {
                   <option value="all">All pages (1–{totalPages})</option>
                   <option value="custom">Custom range…</option>
                 </select>
+              </label>
+
+              <label className="text-sm text-stone-700 flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={trimBorders}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setTrimBorders(next);
+                    convertPages(buffer, totalPages, format, scale, pageScope, rangeText, next);
+                  }}
+                  className="rounded border-stone-300 text-orange-600 focus:ring-orange-500"
+                />
+                Trim white borders
               </label>
             </div>
 
@@ -244,7 +262,7 @@ export default function PdfToJpgPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => convertPages(buffer, totalPages, format, scale, "custom", rangeText)}
+                  onClick={() => convertPages(buffer, totalPages, format, scale, "custom", rangeText, trimBorders)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
                 >
                   <ImageIcon className="w-4 h-4" /> Render pages
