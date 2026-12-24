@@ -2,17 +2,20 @@
 
 All your file tools in one place — a clean, warm website built with Next.js 14, TypeScript and Tailwind CSS.
 
-## Tools (7)
+## Tools (10)
 
 | Tool | Route | What it does |
 | --- | --- | --- |
 | Word to PDF | `/tools/word-to-pdf` | Upload a `.docx` — renders with its real colours, fonts, tables, headers and DOM pagination, then downloads a crisp searchable PDF (or Print / Save as PDF for pure browser vector output) |
-| PDF to Word | `/tools/pdf-to-word` | Extract text from a PDF preserving lines, indentation, bold/italic/monospace styles and page breaks into an editable `.docx` (pdfjs-dist + docx) |
-| Excel to PDF | `/tools/excel-to-pdf` | Convert all non-empty sheets of `.xlsx` / `.xls` / `.csv` into formatted PDF tables (SheetJS + jspdf-autotable) |
-| Image to Text (OCR) | `/tools/image-to-text` | Upload an image, extract English text with Tesseract.js, copy or download `.txt` |
-| PDF to Text | `/tools/pdf-to-text` | Extract all text from a PDF, keeping lines and paragraph spacing, copy or download `.txt` |
-| JPG to PDF | `/tools/jpg-to-pdf` | Turn JPG, PNG, WebP or BMP images into a single PDF with custom page order and page size |
+| PDF to Word | `/tools/pdf-to-word` | Convert a PDF into an editable `.docx` preserving colours, fonts, alignment, indentation, tables and page breaks |
+| Excel to PDF | `/tools/excel-to-pdf` | Convert `.xlsx` / `.xls` / `.csv` sheets into formatted PDFs keeping real cell colours, merges, borders, charts and Fit-to-Page |
+| Image to Text (OCR) | `/tools/image-to-text` | Extract English text from documents, screenshots and posters with contrast enhancement and multi-pass noise filtering |
+| PDF to Text | `/tools/pdf-to-text` | Extract cleanly ordered text and grouped table rows from a PDF, copy or download `.txt` |
+| JPG to PDF | `/tools/jpg-to-pdf` | Turn JPG, PNG, WebP or BMP images into a single PDF with thumbnail previews, page order, page size and margins |
 | Merge PDF | `/tools/merge-pdf` | Combine 2+ PDFs in your chosen order with page counts (pdf-lib) |
+| Split PDF | `/tools/split-pdf` | Extract specific pages or ranges (`1-3, 5`), or split every page into separate PDFs in a ZIP |
+| Organize PDF | `/tools/organize-pdf` | Preview page thumbnails, rotate, reorder, or delete pages, and save a clean lossless PDF |
+| PDF to JPG / PNG | `/tools/pdf-to-jpg` | Convert PDF pages into high-resolution JPG or PNG images individually or as a ZIP |
 
 ## Privacy
 
