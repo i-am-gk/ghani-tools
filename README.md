@@ -2,7 +2,7 @@
 
 All your file tools in one place — a clean, warm website built with Next.js 14, TypeScript and Tailwind CSS.
 
-## Tools (10)
+## Tools (15)
 
 | Tool | Route | What it does |
 | --- | --- | --- |
@@ -11,11 +11,16 @@ All your file tools in one place — a clean, warm website built with Next.js 14
 | Excel to PDF | `/tools/excel-to-pdf` | Convert `.xlsx` / `.xls` / `.csv` sheets into formatted PDFs keeping real cell colours, merges, borders, charts and Fit-to-Page |
 | Image to Text (OCR) | `/tools/image-to-text` | Extract English text from documents, screenshots and posters with contrast enhancement and multi-pass noise filtering |
 | PDF to Text | `/tools/pdf-to-text` | Extract cleanly ordered text and grouped table rows from a PDF, copy or download `.txt` |
-| JPG to PDF | `/tools/jpg-to-pdf` | Turn JPG, PNG, WebP or BMP images into a single PDF with thumbnail previews, page order, page size and margins |
+| JPG to PDF | `/tools/jpg-to-pdf` | Turn JPG, PNG, WebP or BMP images into a single PDF with thumbnail previews, page order, borderless fit-to-image, or A4/Letter |
 | Merge PDF | `/tools/merge-pdf` | Combine 2+ PDFs in your chosen order with page counts (pdf-lib) |
 | Split PDF | `/tools/split-pdf` | Extract specific pages or ranges (`1-3, 5`), or split every page into separate PDFs in a ZIP |
 | Organize PDF | `/tools/organize-pdf` | Preview page thumbnails, rotate, reorder, or delete pages, and save a clean lossless PDF |
-| PDF to JPG / PNG | `/tools/pdf-to-jpg` | Convert PDF pages into high-resolution JPG or PNG images individually or as a ZIP |
+| PDF to JPG / PNG | `/tools/pdf-to-jpg` | Convert PDF pages into high-resolution JPG or PNG images individually or as a ZIP, with optional white-border trimming |
+| Compress PDF | `/tools/compress-pdf` | Shrink large PDFs with Light, Balanced, or Maximum compression (or lossless structure optimization) |
+| Page Numbers & Watermark | `/tools/pdf-watermark` | Stamp `Page 1 of N` numbering and diagonal or tiled watermarks onto any PDF with live preview |
+| Sign PDF | `/tools/sign-pdf` | Draw, type, or upload a signature, place it visually on any PDF page, optionally add date, and download |
+| Image Compressor & Converter | `/tools/image-compressor` | Batch-compress, resize, and convert images between JPG, PNG, and WebP |
+| QR Code Generator | `/tools/qr-code` | Generate custom PNG & vector SVG QR codes for links, Wi-Fi, email, phone, or text |
 
 ## Privacy
 
